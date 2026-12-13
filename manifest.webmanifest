@@ -1,0 +1,53 @@
+{
+ "name": "MyBad_ \u2014 hobby website",
+ "short_name": "MyBad_",
+ "description": "MyBad_'s hobby website: stories, projects, gallery, lofi radio, arcade games, hobby hub, lucky clovers and a very silly Chaos Lab.",
+ "start_url": "index.html",
+ "scope": "./",
+ "display": "standalone",
+ "orientation": "any",
+ "background_color": "#050506",
+ "theme_color": "#050506",
+ "categories": [
+  "entertainment",
+  "personal"
+ ],
+ "icons": [
+  {
+   "src": "assets/icons/icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png",
+   "purpose": "any"
+  },
+  {
+   "src": "assets/icons/icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "any"
+  },
+  {
+   "src": "assets/icons/maskable-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ],
+ "shortcuts": [
+  {
+   "name": "Arcade",
+   "url": "games.html"
+  },
+  {
+   "name": "Lofi Radio",
+   "url": "music.html"
+  },
+  {
+   "name": "Stories",
+   "url": "stories.html"
+  },
+  {
+   "name": "Ask Mochi",
+   "url": "terminal.html#mochi"
+  }
+ ]
+}

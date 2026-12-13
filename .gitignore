@@ -1,0 +1,4 @@
+tools/.backup/
+inbox/done/
+__pycache__/
+.DS_Store
