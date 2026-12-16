@@ -45,7 +45,7 @@ const TAB = {};
 TAB.chaos = b => {
   const btns = [['k', 'kaomoji'], ['q', 'quote'], ['f', 'fact'], ['e', 'excuse'], ['all', '🌈 RANDOMIZE SITE'], ['x', '💥 CHAOS'], ['p', '🎉 party'], ['cl', '🍀 clover rain'], ['st', '🎴 sticker storm'], ['fl', 'flip page'], ['br', 'barrel roll'], ['inv', 'invert'], ['wob', 'wobble'], ['bg', 'random wallpaper'], ['th', 'random theme'], ['mw', 'cat chorus'], ['sh', 'shake'], ['rb', 'rainbow'], ['sp', 'spin'], ['sn', 'surprise page']];
   b.innerHTML = `<div class="big" id="out">${pick(S.kaomoji)}</div><div class="btns c">${btns.map(x => `<button class="btn" data-c="${x[0]}">${x[1]}</button>`).join('')}</div>`;
-  const out = $('#out', b), BGL = ['blur', 'grid', 'dots', 'aurora', 'stars', 'rain', 'sakura', 'clover', 'bubbles', 'fireflies', 'snow', 'matrix', 'synth', 'waves'];
+  const out = $('#out', b), BGL = ['blur', 'grid', 'dots', 'aurora', 'stars', 'rain', 'sakura', 'clover', 'bubbles', 'fireflies', 'snow', 'matrix', 'synth', 'waves', 'constellation', 'lanterns'];
   const EXC = ['It was a timing issue.', 'The cat unplugged it.', 'Cosmic rays flipped a bit.', 'Works on my machine.', 'The jumper wire was emotionally unavailable.', 'Mercury is in retrograde.', 'I forgot a pull-up resistor. Again.', 'It is a feature, not a bug.'];
   const tog = (c, ms) => { document.body.classList.add(c); setTimeout(() => document.body.classList.remove(c), ms); };
   b.onclick = e => { const k = e.target.closest('[data-c]')?.dataset.c; if (!k) return; SFX.play('pop'); const M = {
@@ -53,8 +53,8 @@ TAB.chaos = b => {
     all: () => { App.setTheme(pick(Object.keys(THEMES))); set('bg', pick(BGL)); set('trail', pick(['sparkle', 'clover', 'paw', 'bits', 'heart', 'star'])); set('sfxPack', pick(['retro', 'soft', 'cute', 'arcade'])); set('cursor', pick(['paw', 'clover', 'star', 'heart'])); Lofi.playTrack(ri(0, TRACKS.length - 1)); out.textContent = '🌈 randomized everything!'; SFX.play('levelup'); },
     x: App.chaos, p: App.party, cl: () => FX.cloverRain(), st: () => FX.stickerStorm(), fl: () => document.body.classList.toggle('flipped'), br: () => { const w = $('.win'); w.style.transition = 'transform 1s'; w.style.transform = 'rotate(360deg)'; setTimeout(() => { w.style.transition = ''; w.style.transform = ''; }, 1100); },
     inv: () => { const d = document.documentElement; d.style.filter = d.style.filter ? '' : 'invert(1) hue-rotate(180deg)'; }, wob: () => tog('wobble', 5000), bg: () => { const x = pick(BGL); set('bg', x); out.textContent = 'wallpaper: ' + x; }, th: () => { const x = pick(Object.keys(THEMES)); App.setTheme(x); out.textContent = 'theme: ' + THEMES[x]; },
-    mw: () => { ['meow', 'mew', 'mrow', 'mrrp', 'meow2'].forEach((kk, i) => setTimeout(() => SFX.meow(kk), i * 380)); out.textContent = 'meow ~ mew ~ mrrp 🐱'; }, sh: () => tog('shake', 600), rb: () => tog('rainbow', 6000), sp: () => tog('spin', 1600), sn: App.surprise }[k]; M && M(); };
-  onLeave(() => { document.body.classList.remove('flipped'); document.documentElement.style.filter = ''; });
+    mw: () => { ['meow', 'mew', 'mrow', 'mrrp', 'meow2'].forEach((kk, i) => setTimeout(() => SFX.meow(kk), i * 380)); out.textContent = 'meow ~ mew ~ mrrp 🐱'; }, sh: () => tog('shake', 600), rb: () => App.rainbow(6000), sp: () => tog('spin', 1600), sn: App.surprise }[k]; M && M(); };
+  onLeave(() => { document.body.classList.remove('flipped', 'chaos', 'wobble', 'spin', 'shake'); document.documentElement.style.filter = ''; App.stopRainbow && App.stopRainbow(); });
 };
 /* ---------------------------------------------------------------- WHEEL */
 TAB.wheel = b => {

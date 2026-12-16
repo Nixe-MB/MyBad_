@@ -1,0 +1,131 @@
+/* ===========================================================================
+   MYBAD OS — v4.css  (design layer, loaded AFTER style.css)
+   • display font (Bricolage Grotesque, bundled — works offline)   • SVG icon set (Lucide, via the sprite in every page)
+   • pill tabs with a sliding indicator + scroll fades + arrows      • floating dock, glossy title bar
+   • layout fixes (stage now fills the whole row)                    • two new themes: Mint Soda, Ink & Paper
+   • more motion — EVERYTHING here animates transform/opacity only (cheap), and honours  data-anim="off"  /  reduced-motion
+   =========================================================================== */
+@font-face { font-family: "Bricolage"; src: url(../fonts/bricolage-grotesque.woff2) format("woff2"); font-weight: 200 800; font-style: normal; font-display: swap; }
+
+/* ------------------------------------------------------------ tokens + new themes */
+:root { --disp: "Bricolage", "Trebuchet MS", "Segoe UI", system-ui, sans-serif; --ease: cubic-bezier(.2, .9, .2, 1); --dockh: 70px; }
+[data-theme=mint]  { --bg: #a8e6cf; --bg2: #56c596; --win: #eafff6; --win2: #c9f2e0; --paper: #f7fffb; --ink: #0b3326; --mute: #4a7f6b; --line: #14664a; --accent: #00c2a8; --accent2: #ff8a5b; --title: #0a3d2e; --ok: #12a36b; }
+[data-theme=ink]   { --bg: #e9e5da; --bg2: #cfc9b8; --win: #f4f1e8; --win2: #e3ddcc; --paper: #fffdf6; --ink: #0a0a0a; --mute: #5a574d; --line: #0a0a0a; --accent: #e63946; --accent2: #1d3557; --title: #0a0a0a; }
+* { scrollbar-color: color-mix(in srgb, var(--line) 55%, transparent) transparent; }
+
+/* ------------------------------------------------------------ typography */
+h1, h2, h3, .pt, .tab, .tabsx button, .gcard h3 { font-family: var(--disp); }
+h1 { font-weight: 800; letter-spacing: -.02em; }
+h2 { font-weight: 700; letter-spacing: -.01em; }
+#view > h1 { position: relative; display: inline-block; }
+#view > h1::after { content: ""; position: absolute; left: 0; bottom: -7px; height: 6px; width: 100%; border-radius: 6px; background: linear-gradient(90deg, var(--accent), var(--accent2), var(--ok)); transform-origin: left; animation: ulIn .9s var(--ease) .15s both; }
+@keyframes ulIn { from { transform: scaleX(0); } }
+
+/* ------------------------------------------------------------ icons */
+.ic { fill: none; stroke: currentColor; width: 1.15em; height: 1.15em; flex: none; vertical-align: -.2em; stroke-width: 2.1; }
+.ic.lg { width: 1.9rem; height: 1.9rem; }
+.ic.sm { width: .85em; height: .85em; opacity: .65; }
+.btn:has(> .ic), a.btn:has(> .ic) { display: inline-flex; align-items: center; justify-content: center; gap: .5em; }
+
+/* ------------------------------------------------------------ wallpapers: move with transform (compositor) instead of animating background-position (repaints a full-screen layer every frame) */
+body[data-bg=grid]::before { inset: -46px; animation: gridmove2 6s linear infinite; }
+body[data-bg=dots]::before { inset: -56px; animation: dotmove2 9s linear infinite; }
+body[data-bg=aurora]::before { inset: -25%; background-size: 100% 100%; animation: aur2 18s ease-in-out infinite alternate; will-change: transform; }
+@keyframes gridmove2 { to { transform: translate3d(46px, 46px, 0); } }
+@keyframes dotmove2 { to { transform: translate3d(56px, 28px, 0); } }
+@keyframes aur2 { to { transform: translate3d(10%, 6%, 0) rotate(10deg) scale(1.12); } }
+body[data-bg=constellation]::before { background: radial-gradient(ellipse at 30% 20%, #1d2a5a, transparent 60%), linear-gradient(180deg, #070b1d, #101a3a); }
+body[data-bg=lanterns]::before { background: linear-gradient(180deg, #120a24, #3a1740 62%, #7a2f4a); }
+
+/* ------------------------------------------------------------ window chrome */
+.titlebar { background: linear-gradient(180deg, #3b3e48 0, var(--title) 55%, #000 100%); }
+.titlebar::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(105deg, transparent 42%, rgba(255, 255, 255, .16) 50%, transparent 58%); transform: translateX(-130%); animation: sheen 5s ease-in-out 1.2s 2 both; }   /* two sweeps as an intro, then it stops: no perpetual repaint cost */
+@keyframes sheen { 0%, 62% { transform: translateX(-130%); } 100% { transform: translateX(130%); } }
+.titlebar .play { display: inline-grid; place-items: center; color: var(--accent); }
+.titlebar .play .ic { width: 1em; height: 1em; fill: currentColor; }
+.wbtns button { width: 28px; height: 28px; padding: 0; display: grid; place-items: center; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .5); background: rgba(255, 255, 255, .1); color: #fff; transition: transform .15s var(--ease), background .15s; }
+.wbtns button:hover { transform: scale(1.12); }
+.wbtns button .ic { width: 14px; height: 14px; stroke-width: 3; }
+
+/* ------------------------------------------------------------ main tabs: pill + sliding indicator */
+.tabs { position: relative; gap: 2px; padding: 10px 14px 0; scrollbar-width: none; -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 12px, #000 calc(100% - 12px), transparent 100%); mask-image: linear-gradient(90deg, transparent 0, #000 12px, #000 calc(100% - 12px), transparent 100%); }
+.tabs::-webkit-scrollbar { display: none; }
+.tabs .tab { display: inline-flex; align-items: center; gap: .5em; top: 0; border: 0; border-radius: 12px 12px 0 0; background: transparent; padding: 11px 16px 10px; font-weight: 600; z-index: 1; transition: color .2s, background .2s; }
+.tabs .tab:hover { transform: none; background: color-mix(in srgb, var(--paper) 55%, transparent); }
+.tabs .tab.on { background: transparent; box-shadow: none; color: var(--ink); font-weight: 800; }
+.tabs .tab.on .ic { color: var(--accent); }
+.tabs .ind { position: absolute; left: 0; top: 10px; bottom: 0; width: 0; z-index: 0; pointer-events: none; background: var(--paper); border: 2px solid var(--line); border-bottom: 0; border-radius: 12px 12px 0 0; box-shadow: inset 0 4px 0 var(--accent); transition: transform .38s var(--ease), width .38s var(--ease), opacity .2s; }
+.tabs .tab.menu { margin-left: auto; position: sticky; right: 0; background: var(--accent); color: #000; border-radius: 12px 12px 0 0; }
+.tabs .tab.menu:hover { background: color-mix(in srgb, var(--accent) 80%, #fff); }
+
+/* ------------------------------------------------------------ in-page tabs */
+.tabsw { position: relative; margin-bottom: -3px; z-index: 1; }
+.tabsx { display: flex; gap: 3px; margin: 0; padding: 4px 2px 0; overflow-x: auto; scrollbar-width: none; position: relative; }
+.tabsx::-webkit-scrollbar { display: none; }
+.tabsx button { position: relative; z-index: 1; flex: 0 0 auto; display: inline-flex; align-items: center; gap: .4em; white-space: nowrap; padding: 9px 15px; border: 2px solid var(--line); border-bottom: 0; border-radius: 12px 12px 0 0; background: var(--win2); font-weight: 600; transition: background .2s, transform .18s var(--ease); }
+.tabsx button:hover { background: var(--paper); transform: translateY(-2px); }
+.tabsx button:focus-visible { outline: 3px solid var(--accent2); outline-offset: -3px; }
+.tabsx button.on { background: transparent; box-shadow: none; border-color: transparent; font-weight: 800; transform: none; }
+.tabsx .ind { position: absolute; left: 0; top: 4px; bottom: 0; width: 0; z-index: 0; pointer-events: none; background: var(--paper); border: 2px solid var(--line); border-bottom: 0; border-radius: 12px 12px 0 0; box-shadow: inset 0 4px 0 var(--accent); transition: transform .32s var(--ease), width .32s var(--ease); }
+.tsa { position: absolute; top: 4px; bottom: 3px; z-index: 3; width: 34px; padding: 0; border: 0; display: grid; place-items: center; cursor: pointer; color: var(--ink); opacity: 0; pointer-events: none; transition: opacity .2s; }
+.tsa.l { left: 0; background: linear-gradient(90deg, var(--paper) 55%, transparent); }
+.tsa.r { right: 0; background: linear-gradient(270deg, var(--paper) 55%, transparent); }
+.tabsw.can-l .tsa.l, .tabsw.can-r .tsa.r { opacity: 1; pointer-events: auto; }
+.tsa .ic { width: 20px; height: 20px; stroke-width: 3; }
+.tabsw.can-l .tabsx { -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 30px); mask-image: linear-gradient(90deg, transparent 0, #000 30px); }
+.tabsw.can-r .tabsx { -webkit-mask-image: linear-gradient(270deg, transparent 0, #000 30px); mask-image: linear-gradient(270deg, transparent 0, #000 30px); }
+.tabsw.can-l.can-r .tabsx { -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 30px, #000 calc(100% - 30px), transparent 100%); mask-image: linear-gradient(90deg, transparent 0, #000 30px, #000 calc(100% - 30px), transparent 100%); }
+.tabbody { animation: tbIn .34s var(--ease) both; }
+@keyframes tbIn { from { opacity: 0; transform: translateY(10px); } }
+
+/* ------------------------------------------------------------ layout fixes */
+.layout { align-items: stretch; background: var(--win); }
+.stage { align-self: stretch; }                 /* the stage now fills the whole row: no pale band under short pages */
+.side { contain: layout paint; }                /* a repaint in one panel never repaints the others */
+@media (min-width: 900px) { .side.l { border-right: 0; } .side.r { border-left: 0; } .stage { border-left: 3px solid var(--line); border-right: 3px solid var(--line); } }
+
+/* ------------------------------------------------------------ floating dock */
+.dock { left: 50%; right: auto; width: min(1000px, calc(100% - 16px)); transform: translateX(-50%); bottom: calc(8px + env(safe-area-inset-bottom)); padding: 6px 8px; gap: 6px; border: 3px solid var(--line); border-radius: 22px; box-shadow: 0 6px 0 -1px rgba(0, 0, 0, .35); animation: dockIn .7s var(--ease) .3s both; }
+@keyframes dockIn { from { transform: translate(-50%, 140%); } }
+.dock .btn { display: grid; place-items: center; height: 40px; border-radius: 13px; }
+.dock .btn .ic { width: 20px; height: 20px; }
+.dock .btn[data-act=play] { background: var(--accent); color: #000; }
+.dock .btn[data-act=play] .ic { fill: currentColor; }
+#totop { bottom: calc(var(--dockh) + 14px); }
+
+/* ------------------------------------------------------------ sidebar */
+.side .thumbs .pic .ic { width: 2.1rem; height: 2.1rem; color: var(--ink); transition: transform .25s var(--ease); }
+.side .thumbs .pic:hover .ic { transform: rotate(18deg) scale(1.15); }
+.side > * { animation: rise .55s var(--ease) both; }
+.side > :nth-child(2) { animation-delay: .05s; } .side > :nth-child(3) { animation-delay: .1s; } .side > :nth-child(4) { animation-delay: .15s; } .side > :nth-child(5) { animation-delay: .2s; } .side > :nth-child(6) { animation-delay: .25s; }
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } }
+#siteBtn, #ghBtn, [data-install] { gap: .55em; }
+
+/* ------------------------------------------------------------ cards, tiles, buttons: a bit more life */
+.card, .tile, .panel { transition: box-shadow .25s var(--ease), transform .25s var(--ease); }
+.card:hover { box-shadow: 0 10px 0 -3px rgba(0, 0, 0, .16); }
+.gcard .gic { background: radial-gradient(circle at 28% 18%, rgba(255, 255, 255, .7), transparent 62%), var(--win2); }
+.gcard:hover .gic { animation: bob .7s ease-in-out infinite alternate; }
+@keyframes bob { to { transform: translateY(-5px) rotate(-3deg); } }
+.btn { transition: transform .12s var(--ease), box-shadow .12s, background .15s; }
+.btn.pri { background-image: linear-gradient(180deg, color-mix(in srgb, var(--accent) 88%, #fff), var(--accent)); }
+.chip { transition: transform .15s var(--ease), background .15s; }
+.chip:hover { transform: translateY(-2px) rotate(-1deg); }
+kbd { box-shadow: 0 2px 0 var(--line); }
+.toasts > * { animation: rise .35s var(--ease) both; }
+
+/* ------------------------------------------------------------ rainbow / chaos extras */
+body.rainbow .tabs .tab.on .ic { color: #fff; }
+
+/* ------------------------------------------------------------ small screens */
+@media (max-width: 760px) {
+  .tabs .tab { padding: 10px 12px 9px; } .tabs .tab span { font-size: .92rem; }
+  .dock { width: calc(100% - 12px); border-radius: 18px; } .dock .btn { height: 38px; }
+  .tsa { display: none; }
+}
+
+/* ------------------------------------------------------------ motion preferences (extends the rules in style.css) */
+html[data-anim=off] .titlebar::after, html[data-anim=off] .side > *, html[data-anim=off] .tabbody, html[data-anim=off] #view > h1::after, html[data-anim=off] .dock { animation: none !important; }
+html[data-anim=off] .tabs .ind, html[data-anim=off] .tabsx .ind { transition: none; }
+@media (prefers-reduced-motion: reduce) { .titlebar::after, .side > *, .tabbody, #view > h1::after, .dock { animation: none !important; } .tabs .ind, .tabsx .ind { transition: none; } }
+@media print { .dock, .tsa, .tabs .ind { display: none !important; } }

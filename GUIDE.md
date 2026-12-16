@@ -155,7 +155,7 @@ Preview locally: `python3 -m http.server` then open http://localhost:8000
 
 Home dashboard · About · Stories (reader, fonts/themes, read-aloud, bookmarks, ✏ doodle) · Projects ·
 Gallery (masonry / grid / polaroids / contact sheet, slideshow) · Videos · **Hobby Hub** (levels, habits, goals,
-shelves, mood) · **Arcade** (14 games) · **Lofi Radio** (12 tracks, ambience mixer, beat maker, piano, focus timers)
+shelves, mood) · **Arcade** (15 games) · **Lofi Radio** (12 tracks, ambience mixer, beat maker, piano, focus timers)
 + a **floating radio** that follows you everywhere · **Chaos Lab** (19 tools) · **Lucky Corner** 🍀 ·
 **Cat Maker** (your cat becomes the mascot and the walking cat) · **Studio** (notes, pixel art with animation, code lab,
 kanban, melody maker, image→ASCII, sketchpad) · **Sticky Wall** · **Terminal + Mochi** (a helper cat that answers

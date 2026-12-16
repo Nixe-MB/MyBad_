@@ -1,7 +1,7 @@
 /* ===========================================================================
-   games.js — the Arcade: 14 mini-games with saved high scores
+   games.js — the Arcade: 15 mini-games with saved high scores
    snake · breakout · flappy · 2048 · minesweeper · tetris · simon · memory · whack-a-clover
-   pong · typing · tic-tac-toe · ping test · catch the cat
+   pong · typing · tic-tac-toe · ping test · catch the cat · clover dash
    =========================================================================== */
 (function () {
 'use strict';
@@ -13,8 +13,8 @@ const catImg = () => { const im = new Image(); im.src = 'data:image/svg+xml;char
 const dpad = (box, onKey, extra) => { const d = document.createElement('div'); d.className = 'dpad'; d.innerHTML = `<button data-k="up" aria-label="up">▲</button><button data-k="left" aria-label="left">◀</button><button data-k="down" aria-label="down">▼</button><button data-k="right" aria-label="right">▶</button>${extra || ''}`; d.addEventListener('pointerdown', e => { const b = e.target.closest('[data-k]'); if (b) { e.preventDefault(); onKey(b.dataset.k); } }); box.appendChild(d); return d; };
 
 const G = {};
-const META = { snake: ['🐍', 'Snake', 'Eat apples, bits and golden clovers'], breakout: ['🧱', 'Breakout', 'Smash all the bricks'], flappy: ['🐱', 'Flappy Cat', 'Tap to flap through the pipes'], '2048': ['🔢', '2048', 'Slide and merge tiles'], minesweeper: ['💣', 'Minesweeper', 'Find the mines, flag them'], tetris: ['🧊', 'Tetris', 'Clear lines, chase the level'], simon: ['🎵', 'Simon', 'Repeat the growing pattern'], memo: ['🧠', 'Memory', 'Match the pairs'], whack: ['🍀', 'Whack-a-clover', 'Whack clovers, spare the cat'], pong: ['🏓', 'Pong', 'Beat the CPU'], type: ['⌨', 'Typing test', '30 seconds of WPM'], ttt: ['❌', 'Tic-tac-toe', 'Beat the unbeatable (good luck)'], ping: ['📡', 'Ping test', 'How fast are your reflexes?'], cat: ['🐾', 'Catch the cat', 'Click the cat 20 seconds'] };
-const ORDER = ['snake', 'breakout', 'flappy', '2048', 'minesweeper', 'tetris', 'simon', 'memo', 'whack', 'pong', 'type', 'ttt', 'ping', 'cat'];
+const META = { snake: ['🐍', 'Snake', 'Eat apples, bits and golden clovers'], breakout: ['🧱', 'Breakout', 'Smash all the bricks'], flappy: ['🐱', 'Flappy Cat', 'Tap to flap through the pipes'], '2048': ['🔢', '2048', 'Slide and merge tiles'], minesweeper: ['💣', 'Minesweeper', 'Find the mines, flag them'], tetris: ['🧊', 'Tetris', 'Clear lines, chase the level'], simon: ['🎵', 'Simon', 'Repeat the growing pattern'], memo: ['🧠', 'Memory', 'Match the pairs'], whack: ['🍀', 'Whack-a-clover', 'Whack clovers, spare the cat'], pong: ['🏓', 'Pong', 'Beat the CPU'], type: ['⌨', 'Typing test', '30 seconds of WPM'], ttt: ['❌', 'Tic-tac-toe', 'Beat the unbeatable (good luck)'], ping: ['📡', 'Ping test', 'How fast are your reflexes?'], cat: ['🐾', 'Catch the cat', 'Click the cat 20 seconds'], dash: ['🍀', 'Clover Dash', 'Run, double-jump, grab clovers'] };
+const ORDER = ['snake', 'breakout', 'flappy', 'dash', '2048', 'minesweeper', 'tetris', 'simon', 'memo', 'whack', 'pong', 'type', 'ttt', 'ping', 'cat'];
 const SCORE_LABEL = { ping: 'ms (lower is better)', minesweeper: 'sec (lower is better)', memo: 'moves (lower is better)', ttt: 'wins', pong: 'best streak', type: 'WPM' };
 
 P.games = v => {
@@ -39,7 +39,7 @@ P.games = v => {
   };
   const route = () => { const id = location.hash.slice(1); if (id && G[id]) open(id); else { if (stopCur) { stopCur(); stopCur = null; } home(); App.revealAll(a); } };
   a.addEventListener('click', e => { const c = e.target.closest('[data-g]'); if (c) { SFX.play('select'); location.hash = c.dataset.g; } });
-  a.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset && e.target.dataset.g) location.hash = e.target.dataset.g; });
+  a.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset && e.target.dataset.g) { e.preventDefault(); location.hash = e.target.dataset.g; } });
   a.addEventListener('click', e => { if (e.target.closest('#gback')) { e.preventDefault(); location.hash = ''; history.replaceState(null, '', location.pathname); route(); } });
   addEventListener('hashchange', route); onLeave(() => { removeEventListener('hashchange', route); if (stopCur) stopCur(); }); route();
 };
@@ -123,6 +123,40 @@ G.flappy = (box, A) => {
     g.save(); g.translate(80, y); g.rotate(clamp(vy / 14, -.5, .9)); if (img.complete) g.drawImage(img, -22, -21, 44, 42); else { g.font = '34px serif'; g.fillText('🐱', -18, 12); } g.restore();
     g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.lineWidth = 4; g.font = 'bold 40px sans-serif'; g.textAlign = 'center'; g.strokeText(score, 180, 60); g.fillText(score, 180, 60);
     if (state !== 'run') { g.font = 'bold 22px sans-serif'; const m = state === 'over' ? `Game over — best ${A.best}` : 'tap to start'; g.strokeText(m, 180, 260); g.fillText(m, 180, 260); } g.restore(); });
+};
+
+/* ================================================================ CLOVER DASH */
+/* endless runner: jump (space / ↑ / tap), double-jump in the air, dodge crates and birds, grab clovers (+10). Speeds up with distance. */
+G.dash = (box, A) => {
+  box.innerHTML = `<canvas class="game" id="dc" width="520" height="260" tabindex="0" aria-label="clover dash" style="max-width:520px;cursor:pointer"></canvas><p class="mute mono c">space / ↑ / tap to jump · you can jump twice · grab the 🍀</p>`;
+  const cv = $('#dc', box), g = cv.getContext('2d'), img = catImg(), GY = 206, PX = 80; let st = 'idle', y, vy, jumps, spd, dist, obs, clv, t, bonus, shake = 0, bgx = 0, next, parts;
+  const reset = () => { y = GY; vy = 0; jumps = 0; spd = 4.2; dist = 0; obs = []; clv = []; parts = []; t = 0; bonus = 0; next = 120; A.score(0); };
+  const jump = () => { if (st !== 'run') { if (st === 'over' && t < 20) return; reset(); st = 'run'; } if (jumps < 2) { vy = jumps ? -9 : -10.4; jumps++; SFX.play('jump'); for (let i = 0; i < 5; i++) parts.push({ x: PX, y: y + 16, vx: rand(-1.5, 0), vy: rand(-1, 0), l: 1 }); } };
+  reset(); A.on(cv, 'pointerdown', e => { e.preventDefault(); jump(); });
+  A.on(document, 'keydown', e => { if (alive(cv) && (e.key === ' ' || e.key === 'ArrowUp' || e.key === 'w') && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) { e.preventDefault(); jump(); } });
+  const die = () => { st = 'over'; t = 0; shake = 10; A.end(Math.floor(dist / 10) + bonus); SFX.play('hit'); };
+  A.raf(dt => { const k = dt / 16.7; t += k; bgx = (bgx + spd * .25 * k) % 520;
+    if (st === 'run') {
+      spd = Math.min(11, 4.2 + dist / 1800); dist += spd * k; vy += .55 * k; y += vy * k; if (y >= GY) { y = GY; vy = 0; jumps = 0; }
+      next -= spd * k; if (next <= 0) { const r = Math.random(); if (r < .55) obs.push({ x: 560, w: ri(22, 34), h: ri(26, 52), t: 'box' }); else if (r < .8) obs.push({ x: 560, w: 28, h: 24, t: 'bird', y: GY - ri(50, 100) }); else obs.push({ x: 560, w: 24, h: 30, t: 'box' }, { x: 592, w: 24, h: 44, t: 'box' });
+        if (Math.random() < .75) clv.push({ x: 560 + ri(90, 190), y: GY - ri(30, 110), ph: rand(0, 6) }); next = ri(190, 320) + spd * 14; }
+      obs.forEach(o => o.x -= spd * k); clv.forEach(c => c.x -= spd * k); obs = obs.filter(o => o.x > -60); clv = clv.filter(c => c.x > -30);
+      for (const o of obs) { const top = o.t === 'bird' ? o.y : GY - o.h + 16, bot = o.t === 'bird' ? o.y + o.h : GY + 16; if (PX + 13 > o.x + 3 && PX - 13 < o.x + o.w - 3 && y + 15 > top + 2 && y - 15 < bot - 2) { die(); break; } }
+      clv = clv.filter(c => { if (Math.abs(PX - c.x) < 24 && Math.abs(y - c.y) < 28) { bonus += 10; SFX.play('coin2'); for (let i = 0; i < 8; i++) parts.push({ x: c.x, y: c.y, vx: rand(-2, 2), vy: rand(-3, 1), l: 1 }); return false; } return true; });
+      A.score(Math.floor(dist / 10) + bonus);
+    }
+    parts.forEach(p => { p.x += p.vx * k; p.y += p.vy * k; p.vy += .12 * k; p.l -= .04 * k; }); parts = parts.filter(p => p.l > 0);
+    const sx = shake > 0 ? rand(-shake, shake) : 0; shake = Math.max(0, shake - .6 * k); g.save(); g.translate(sx, 0);
+    const gr = g.createLinearGradient(0, 0, 0, 260); gr.addColorStop(0, '#8fd3ff'); gr.addColorStop(1, '#e9f8ff'); g.fillStyle = gr; g.fillRect(-10, 0, 540, 260);
+    g.fillStyle = '#b9e8c4'; g.beginPath(); g.moveTo(0, 210); for (let x = 0; x <= 520; x += 20) g.lineTo(x, 150 + Math.sin((x + bgx * .6) / 60) * 22); g.lineTo(520, 210); g.fill();
+    g.fillStyle = '#7bc896'; g.beginPath(); g.moveTo(0, 220); for (let x = 0; x <= 520; x += 20) g.lineTo(x, 175 + Math.sin((x + bgx) / 38 + 2) * 14); g.lineTo(520, 220); g.fill();
+    g.fillStyle = '#c68b59'; g.fillRect(-10, GY + 17, 540, 50); g.fillStyle = '#5fb04a'; g.fillRect(-10, GY + 17, 540, 8);
+    obs.forEach(o => { if (o.t === 'bird') { g.font = '28px serif'; g.fillText('🐦', o.x - 2, o.y + 22); } else { g.fillStyle = '#8a5a35'; g.fillRect(o.x, GY + 16 - o.h, o.w, o.h); g.strokeStyle = '#4b2e17'; g.lineWidth = 3; g.strokeRect(o.x, GY + 16 - o.h, o.w, o.h); g.beginPath(); g.moveTo(o.x, GY + 16 - o.h); g.lineTo(o.x + o.w, GY + 16); g.stroke(); } });
+    clv.forEach(c => { c.ph += .08 * k; g.font = '26px serif'; g.fillText('🍀', c.x - 13, c.y + 9 + Math.sin(c.ph) * 4); });
+    parts.forEach(p => { g.globalAlpha = Math.max(0, p.l); g.fillStyle = '#2fbf71'; g.fillRect(p.x, p.y, 4, 4); }); g.globalAlpha = 1;
+    g.save(); g.translate(PX, y); g.rotate(st === 'run' ? clamp(vy / 22, -.4, .5) : 0); if (img.complete) g.drawImage(img, -19, -18, 38, 36); else { g.font = '30px serif'; g.fillText('🐱', -15, 10); } g.restore();
+    g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.lineWidth = 4; g.font = 'bold 30px sans-serif'; g.textAlign = 'left'; const sc = Math.floor(dist / 10) + bonus; g.strokeText(sc, 14, 38); g.fillText(sc, 14, 38);
+    if (st !== 'run') { g.font = 'bold 22px sans-serif'; g.textAlign = 'center'; const m = st === 'over' ? `Game over — best ${A.best}` : 'tap / space to run'; g.strokeText(m, 260, 120); g.fillText(m, 260, 120); } g.restore(); });
 };
 
 /* ==================================================================== 2048 */

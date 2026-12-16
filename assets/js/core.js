@@ -29,13 +29,13 @@ const store = {
 
 /* ---------------- settings ---------------- */
 const DEF = { theme: 'gray', sfx: true, sfxVol: 0.55, sfxPack: 'retro', hover: true, crt: false, trail: reduced ? 'off' : 'sparkle', particles: reduced ? 'off' : 'low',
-  cursor: 'paw', boot: 'full', font: 1, bg: 'blur', pet: !reduced, tilt: !reduced, anim: reduced ? 'off' : 'normal', stickers: !reduced };
+  cursor: 'paw', boot: 'full', perf: 'auto', meowVoice: 'kitten', font: 1, bg: 'blur', pet: !reduced, tilt: !reduced, anim: reduced ? 'off' : 'normal', stickers: !reduced };
 const settings = Object.assign({}, DEF, store.get('settings', {}));
 if (settings.cursor === true) settings.cursor = 'paw'; if (settings.cursor === false) settings.cursor = 'default';
 if (typeof settings.boot === 'boolean') settings.boot = settings.boot ? 'full' : 'off';
 const saveSettings = () => store.set('settings', settings);
 const hooks = [];
-const THEMES = { gray: 'Flash Gray', night: 'Night Shift', term: 'Phosphor', blue: 'Blueprint', sakura: 'Sakura', vapor: 'Vapor', clover: 'Lucky Clover', sunset: 'Sunset', candy: 'Candy', coffee: 'Coffee' };
+const THEMES = { gray: 'Flash Gray', night: 'Night Shift', term: 'Phosphor', blue: 'Blueprint', sakura: 'Sakura', vapor: 'Vapor', clover: 'Lucky Clover', sunset: 'Sunset', candy: 'Candy', coffee: 'Coffee', mint: 'Mint Soda', ink: 'Ink & Paper' };
 function applySettings() {
   const d = document.documentElement, b = document.body;
   d.dataset.theme = settings.theme; d.dataset.anim = settings.anim; d.style.setProperty('--fs', (16 * settings.font) + 'px');
@@ -82,21 +82,39 @@ const runLeave = () => { while (leave.length) { try { leave.pop()(); } catch (e)
 
 /* ---------------- generic tab widget ---------------- */
 function tabs(root, names, init, opts = {}) {
-  root.innerHTML = `<div class="tabsx" role="tablist">${names.map(n => `<button role="tab" data-tb="${n[0]}" id="tab-${n[0]}">${n[1]}</button>`).join('')}</div><div class="tabbody" id="tb" role="tabpanel"></div>`;
+  root.innerHTML = `<div class="tabsw"><button class="tsa l" tabindex="-1" aria-hidden="true" data-ts="-1">${icon('chevron-left')}</button><div class="tabsx" role="tablist"><span class="ind" aria-hidden="true"></span>${names.map(n => `<button role="tab" data-tb="${n[0]}" id="tab-${n[0]}" aria-controls="tb" tabindex="-1" aria-selected="false">${n[1]}</button>`).join('')}</div><button class="tsa r" tabindex="-1" aria-hidden="true" data-ts="1">${icon('chevron-right')}</button></div><div class="tabbody" id="tb" role="tabpanel"></div>`;
   let body = $('#tb', root), cur = '';
+  const bar = $('.tabsx', root), wrap = $('.tabsw', root), ind = $('.ind', bar);
+  const edge = () => { wrap.classList.toggle('can-l', bar.scrollLeft > 4); wrap.classList.toggle('can-r', bar.scrollLeft + bar.clientWidth < bar.scrollWidth - 4); };
+  const place = (smooth = true) => {
+    const on = $('[data-tb].on', bar); if (!on) return; ind.style.width = on.offsetWidth + 'px'; ind.style.transform = `translateX(${on.offsetLeft}px)`;
+    const l = on.offsetLeft - 36, r = on.offsetLeft + on.offsetWidth + 36; if (l < bar.scrollLeft || r > bar.scrollLeft + bar.clientWidth) bar.scrollTo({ left: Math.max(0, l), behavior: smooth ? 'smooth' : 'auto' }); edge();
+  };
   const show = (id, fromHash) => {
     if (!names.some(n => n[0] === id)) id = names[0][0];
-    body.dispatchEvent(new Event('tableave')); cur = id; const fresh = document.createElement('div'); fresh.className = 'tabbody'; fresh.id = 'tb'; fresh.setAttribute('role', 'tabpanel'); body.replaceWith(fresh); body = fresh;   // new node per tab = no stale handlers
-    $$('[data-tb]', root).forEach(b => { const on = b.dataset.tb === id; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+    body.dispatchEvent(new Event('tableave')); cur = id; const fresh = document.createElement('div'); fresh.className = 'tabbody'; fresh.id = 'tb'; fresh.setAttribute('role', 'tabpanel'); fresh.setAttribute('aria-labelledby', 'tab-' + id); body.replaceWith(fresh); body = fresh;   // new node per tab = no stale handlers
+    $$('[data-tb]', bar).forEach(b => { const on = b.dataset.tb === id; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; });
+    place(!!fromHash === false);
     try { init(id, body); } catch (e) { console.error('tab failed', id, e); body.innerHTML = `<p class="mute">⚠ This tab hit a bug: ${h(e.message)}</p>`; }
     if (opts.hash && !fromHash) { try { history.replaceState(null, '', '#' + id); } catch (e) {} }
     revealAll(body);
-    const on = $(`[data-tb="${id}"]`, root); try { on && on.scrollIntoView({ block: 'nearest', inline: 'center' }); } catch (e) {}
   };
-  root.addEventListener('click', e => { const b = e.target.closest('[data-tb]'); if (b && b.dataset.tb !== cur) { App.SFX && App.SFX.play('whoosh'); show(b.dataset.tb); } });
+  root.addEventListener('click', e => {
+    const a = e.target.closest('[data-ts]'); if (a) { bar.scrollBy({ left: +a.dataset.ts * bar.clientWidth * .7, behavior: 'smooth' }); return; }
+    const b = e.target.closest('[data-tb]'); if (b && b.dataset.tb !== cur) { App.SFX && App.SFX.play('whoosh'); show(b.dataset.tb); }
+  });
+  bar.addEventListener('keydown', e => {   // WAI-ARIA tabs: ←/→ move, Home/End jump
+    const ids = names.map(n => n[0]), i = ids.indexOf(cur); let j = -1;
+    if (e.key === 'ArrowRight') j = (i + 1) % ids.length; else if (e.key === 'ArrowLeft') j = (i - 1 + ids.length) % ids.length; else if (e.key === 'Home') j = 0; else if (e.key === 'End') j = ids.length - 1;
+    if (j < 0) return; e.preventDefault(); App.SFX && App.SFX.play('tick'); show(ids[j]); const nb = $(`[data-tb="${ids[j]}"]`, bar); nb && nb.focus({ preventScroll: true });
+  });
+  bar.addEventListener('scroll', edge, { passive: true });
+  bar.addEventListener('wheel', e => { if (bar.scrollWidth <= bar.clientWidth || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return; const max = bar.scrollWidth - bar.clientWidth; if ((e.deltaY < 0 && bar.scrollLeft <= 0) || (e.deltaY > 0 && bar.scrollLeft >= max - 1)) return; bar.scrollLeft += e.deltaY; e.preventDefault(); }, { passive: false });   // only hijack the wheel while the strip can still scroll
+  const rz = () => place(false); addEventListener('resize', rz); onLeave(() => removeEventListener('resize', rz));
   if (opts.hash) { const hc = () => { const id = location.hash.slice(1); if (id && id !== cur && names.some(n => n[0] === id)) show(id, true); }; addEventListener('hashchange', hc); onLeave(() => removeEventListener('hashchange', hc)); }
   const hid = location.hash.slice(1);
   show(opts.hash && hid && names.some(n => n[0] === hid) ? hid : (opts.start || names[0][0]), true);
+  try { document.fonts.ready.then(() => place(false)); } catch (e) {} setTimeout(() => place(false), 120);
   return { show, get cur() { return cur; } };
 }
 const panel = (t, b, cls = '') => `<div class="panel ${cls}"><div class="pt">${t}</div><div class="pb">${b}</div></div>`;
@@ -111,13 +129,22 @@ function revealAll(root) {
 
 /* ---------------- navigation (soft page swaps, latest click wins) ---------------- */
 const NAV = window.NAV || [];
+const icon = (n, cls = 'ic') => `<svg class="${cls}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
 const pageInit = {};
 const fileOf = () => location.pathname.split('/').pop() || 'index.html';
 let navTok = 0, curPath = location.pathname, matrixOff = () => {};
 const TRANS = ['t-slide', 't-zoom', 't-flip', 't-fade', 't-drop'];
+/* sliding pill under the active main tab (transform-only animation, so it's cheap) */
+function moveInd() {
+  const nav = $('.tabs'); if (!nav) return; const ind = $('.ind', nav), on = $('.tab.on', nav); if (!ind) return;
+  if (!on) { ind.style.opacity = 0; return; } ind.style.opacity = 1; ind.style.width = on.offsetWidth + 'px'; ind.style.transform = `translateX(${on.offsetLeft}px)`;
+  const l = on.offsetLeft, r = l + on.offsetWidth; if (l < nav.scrollLeft || r > nav.scrollLeft + nav.clientWidth) nav.scrollTo({ left: Math.max(0, l - 40), behavior: 'smooth' });
+}
+let indT = 0; addEventListener('resize', () => { clearTimeout(indT); indT = setTimeout(moveInd, 120); });
+addEventListener('load', () => { moveInd(); try { document.fonts.ready.then(moveInd); } catch (e) {} });
 function updateChrome() {
   const b = document.body, cur = fileOf(), title = b.dataset.title || 'Home';
-  $$('.tab[data-f]').forEach(t => t.classList.toggle('on', t.dataset.f === cur));
+  $$('.tab[data-f]').forEach(t => t.classList.toggle('on', t.dataset.f === cur)); moveInd();
   const sel = $('#jump'); if (sel) sel.value = NAV.some(n => n[0] === cur) ? cur : '';
   const tt = $('#ttl'); if (tt) typeInto(tt, `${S.name}.exe — ${title} ${pick(['(´▽`)♪', '(=^･ω･^=)', '(•̀ᴗ•́)و', 'ヽ(•‿•)ノ', 'ʕ•ᴥ•ʔ', '☘'])}`);
   const sc = $('#scene'); if (sc) sc.textContent = 'Scene ' + ((NAV.findIndex(n => n[0] === cur) + 1) || 1);
@@ -200,15 +227,24 @@ addEventListener('keydown', e => {
 });
 
 /* ---------------- chaos / party / secret words ---------------- */
+/* Chaos is now a *budgeted* show: at most one heavy visual, one particle effect and one light effect at a time,
+   everything is time-limited and cleaned up, and it can't be re-triggered while it is still running. */
+let chaosBusy = false, rbT = 0;
+function stopRainbow() { clearTimeout(rbT); document.body.classList.remove('rainbow'); }
+/* rainbow = animated gradient bars on small areas (title bar, dock, tabs). It deliberately does NOT hue-rotate the page or
+   cycle the theme variables: both force a full-page repaint every frame, which is what made the old version so laggy. */
+function rainbow(ms = 6000) { clearTimeout(rbT); document.body.classList.add('rainbow'); rbT = setTimeout(stopRainbow, ms); }
+const timed = (cls, ms) => { const b = document.body; b.classList.add(cls); setTimeout(() => b.classList.remove(cls), ms); };
 function chaos() {
-  const A = App, b = document.body; A.SFX.play('meow'); b.classList.add('shake'); setTimeout(() => b.classList.remove('shake'), 600);
-  const acts = [() => { b.classList.add('chaos'); setTimeout(() => b.classList.remove('chaos'), 5000); }, () => { b.classList.add('spin'); setTimeout(() => b.classList.remove('spin'), 1600); }, () => A.FX.cloverRain(), () => A.FX.burst(innerWidth / 2, innerHeight / 2, 140),
-    () => { const ks = Object.keys(THEMES); let n = 0; const iv = setInterval(() => { document.documentElement.dataset.theme = pick(ks); A.SFX.play('blip'); if (++n > 9) { clearInterval(iv); document.documentElement.dataset.theme = settings.theme; } }, 240); },
-    () => { b.classList.add('rainbow'); setTimeout(() => b.classList.remove('rainbow'), 6000); }, () => { b.classList.add('wobble'); setTimeout(() => b.classList.remove('wobble'), 5000); }, () => A.FX.stickerStorm && A.FX.stickerStorm()];
-  acts.sort(() => Math.random() - .5).slice(0, 4).forEach((f, i) => setTimeout(f, i * 250));
+  const A = App, b = document.body; if (chaosBusy) { toast('Chaos is still recharging ⚡'); return; } chaosBusy = true; setTimeout(() => { chaosBusy = false; }, 5200);
+  A.SFX.play('meow'); timed('shake', 600);
+  const heavy = [() => timed('chaos', 4500), () => rainbow(5000), () => timed('wobble', 4500)];
+  const fx = [() => A.FX.cloverRain(40), () => A.FX.burst(innerWidth / 2, innerHeight / 2, 110), () => A.FX.stickerStorm && A.FX.stickerStorm()];
+  const light = [() => timed('spin', 1600), () => timed('glitch', 2000)];
+  [pick(heavy), pick(fx), pick(light)].forEach((f, i) => setTimeout(f, i * 250));
   A.SFX.play('chaos'); setTimeout(() => toast('Chaos contained. Probably. ' + pick(S.kaomoji)), 1800);
 }
-function party() { document.body.classList.add('rainbow'); App.FX.burst(innerWidth / 2, innerHeight / 3, 220); App.FX.cloverRain(); App.SFX.play('win'); App.SFX.play('purr'); toast('🎉 PARTY MODE (reload to stop)'); }
+function party() { rainbow(8000); App.FX.burst(innerWidth / 2, innerHeight / 3, 120); App.FX.cloverRain(40); App.SFX.play('win'); App.SFX.play('purr'); toast('🎉 PARTY MODE (8 seconds of glory)'); }
 (function secrets() {
   let buf = '', kon = 0; const seq = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a'];
   addEventListener('keydown', e => {
@@ -267,14 +303,14 @@ function wireShell() {
     const a = e.target.closest('[data-act]'); if (!a) return; const k = a.dataset.act, A = App;
     if (k === 'menu') drawer(); else if (k === 'chaos') chaos(); else if (k === 'palette') palette(); else if (k === 'surprise') surprise();
     else if (k === 'install') { e.preventDefault(); PWA.install(); } else if (k === 'doodle') { e.preventDefault(); A.Doodle && A.Doodle.toggle(); }
-    else if (k === 'sfx') { setSetting('sfx', !settings.sfx); $$('[data-act=sfx]').forEach(x => x.textContent = settings.sfx ? '🔊' : '🔇'); A.SFX.play('pop'); }
+    else if (k === 'sfx') { setSetting('sfx', !settings.sfx); $$('[data-act=sfx]').forEach(x => x.innerHTML = icon(settings.sfx ? 'volume-2' : 'volume-x')); A.SFX.play('pop'); }
     else if (k === 'sidemenu') $('.side.l').classList.toggle('open');
     else if (k === 'play') A.Lofi.toggle(); else if (k === 'next') A.Lofi.next(); else if (k === 'prev') A.Lofi.prev(); else if (k === 'radio') A.Radio.toggle();
     else if (k === 'top') scrollTo({ top: 0, behavior: 'smooth' });
   });
-  const upd = () => { const L = App.Lofi; if (!L) return; $$('[data-act=play]').forEach(p => { p.textContent = L.playing ? '⏸' : '▶'; p.setAttribute('aria-label', L.playing ? 'pause music' : 'play music'); }); const np = $('#dNp'); if (np) np.textContent = (L.playing ? '♪ ' : '♪ paused: ') + L.track.name; const rn = $('#rnp'); if (rn) rn.textContent = L.playing ? L.track.name : 'press ▶ below'; };
+  const upd = () => { const L = App.Lofi; if (!L) return; $$('[data-act=play]').forEach(p => { p.innerHTML = icon(L.playing ? 'pause' : 'play'); p.setAttribute('aria-label', L.playing ? 'pause music' : 'play music'); }); const np = $('#dNp'); if (np) np.textContent = (L.playing ? '♪ ' : '♪ paused: ') + L.track.name; const rn = $('#rnp'); if (rn) rn.textContent = L.playing ? L.track.name : 'press ▶ below'; };
   App.onMusic = upd; upd();
-  $$('[data-act=sfx]').forEach(x => x.textContent = settings.sfx ? '🔊' : '🔇');
+  $$('[data-act=sfx]').forEach(x => x.innerHTML = icon(settings.sfx ? 'volume-2' : 'volume-x'));
   const clk = () => { const d = new Date(); const c = $('#dClock'); if (c) c.textContent = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); const w = $('#wClock'); if (w) { w.textContent = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }); $('#wDate').textContent = d.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' }); } }; clk(); setInterval(clk, 1000);
   const lk = $('#wLuck'); if (lk) { const L = luckOfDay(); lk.innerHTML = `<div class="meter"><i style="width:${L}%"></i></div><span class="mono">${L}% lucky today ${L > 85 ? '🍀🍀🍀' : L > 65 ? '🍀🍀' : '🍀'}</span>`; }
   const rl = $('.ruler'); if (rl) { for (let i = 1; i < 12; i++) { const s = document.createElement('span'); s.textContent = i * 5; s.style.left = (i * 8.3) + '%'; rl.appendChild(s); } }
@@ -284,7 +320,7 @@ function wireShell() {
   const st = $('#zoom'); if (st) st.textContent = Math.round(settings.font * 100) + '%';
 }
 
-Object.assign((window.App = window.App || {}), { S, $, $$, h, sleep, rand, ri, pick, clamp, alive, isNew, reduced, store, settings, saveSettings, set: setSetting, setSetting, setTheme, THEMES, hooks, onApply: f => hooks.push(f), toast, modal, download, copy, tabs, panel, revealAll, go, onLeave, pageInit, PWA, drawer, palette, chaos, party, surprise, applySettings, luckOfDay, NAV, fileOf, setMatrixOff: f => { matrixOff = f; } });
+Object.assign((window.App = window.App || {}), { S, $, $$, h, sleep, rand, ri, pick, clamp, alive, isNew, reduced, store, settings, saveSettings, set: setSetting, setSetting, setTheme, THEMES, hooks, onApply: f => hooks.push(f), toast, modal, download, copy, tabs, panel, revealAll, go, onLeave, pageInit, PWA, icon, moveInd, drawer, palette, chaos, party, rainbow, stopRainbow, surprise, applySettings, luckOfDay, NAV, fileOf, setMatrixOff: f => { matrixOff = f; } });
 
 document.addEventListener('DOMContentLoaded', () => {
   try { applySettings(); } catch (e) { console.error(e); }

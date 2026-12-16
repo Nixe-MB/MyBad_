@@ -14,7 +14,7 @@ let ctx = null, sfxBus = null, unlocked = false;
 ['pointerdown', 'keydown', 'touchstart'].forEach(ev => addEventListener(ev, () => { unlocked = true; }, { capture: true, passive: true }));
 function audio() {
   if (!AC || !unlocked) return null;
-  if (!ctx) { ctx = new AC(); sfxBus = ctx.createGain(); sfxBus.connect(ctx.destination); }
+  if (!ctx) { ctx = new AC(); sfxBus = ctx.createGain(); const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -12; lim.knee.value = 14; lim.ratio.value = 6; lim.attack.value = .003; lim.release.value = .18; sfxBus.connect(lim); lim.connect(ctx.destination); }
   if (ctx.state === 'suspended') ctx.resume().catch(() => {});
   return ctx;
 }
@@ -28,26 +28,48 @@ function buffers() {
 const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
 
 /* ===================================================================== SFX */
+let active = 0;                       // currently sounding voices (hard cap so button-mashing can't pile up hundreds of oscillators)
+const lastPlay = {};                  // per-sound throttle
+const GAP = { hover: 70, tick: 35, type: 28, blip: 45, click: 25, pop: 30, select: 40, whoosh: 120, sparkle: 80, page: 60 };
+const PACKS = {
+  retro:  {},
+  soft:   { type: 'sine', v: .9 },
+  cute:   { type: 'triangle', m: 1.26 },
+  kawaii: { type: 'triangle', m: 1.5, v: .9 },
+  arcade: { sq: true, v: .8 },
+  wood:   { type: 'sine', v: 1.1, dm: .7, part: [3.9, .28, .5] },     // marimba-ish: fundamental + short bright partial
+  glass:  { type: 'sine', v: .8, dm: 1.4, part: [2.76, .3, .8] }      // bell-ish inharmonic partial
+};
+function osc(c, f, to, type, vol, t, d) {
+  const o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); if (to) o.frequency.exponentialRampToValueAtTime(Math.max(20, to), t + d);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + d);   // 4 ms attack = no clicks
+  o.connect(g); g.connect(sfxBus); active++; o.onended = () => { active--; }; o.start(t); o.stop(t + d + 0.03);
+}
 const SFX = {
   tone(f, d = 0.08, type = 'square', v = 0.12, to = null, when = 0) {
-    if (!settings.sfx) return; const c = audio(); if (!c) return;
-    const pk = settings.sfxPack; let m = 1;
-    if (pk === 'soft') { type = 'sine'; v *= 0.9; } else if (pk === 'cute') { type = 'triangle'; m = 1.26; } else if (pk === 'arcade') { if (type === 'sine') type = 'square'; v *= 0.8; }
-    const t = c.currentTime + when, o = c.createOscillator(), g = c.createGain();
-    o.type = type; o.frequency.setValueAtTime(f * m, t); if (to) o.frequency.exponentialRampToValueAtTime(Math.max(20, to * m), t + d);
-    const vol = v * settings.sfxVol * 2; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
-    o.connect(g); g.connect(sfxBus); o.start(t); o.stop(t + d + 0.03);
+    if (!settings.sfx) return; const c = audio(); if (!c || active > 48) return;
+    const P = PACKS[settings.sfxPack] || PACKS.retro, m = P.m || 1; if (P.type) type = P.type; else if (P.sq && type === 'sine') type = 'square';
+    d = Math.max(0.014, d * (P.dm || 1)); const vol = v * (P.v || 1) * settings.sfxVol * 2; if (vol < 0.0003) return; const t = c.currentTime + when + 0.002;
+    osc(c, f * m, to && to * m, type, vol, t, d);
+    if (P.part) osc(c, f * m * P.part[0], to && to * m * P.part[0], 'sine', vol * P.part[1], t, d * P.part[2]);
   },
   noise(d = 0.04, v = 0.1, f = 2000, when = 0, type = 'highpass', f2 = null) {
-    if (!settings.sfx) return; const c = audio(); if (!c) return; buffers();
-    const t = c.currentTime + when, s = c.createBufferSource(), fl = c.createBiquadFilter(), g = c.createGain();
+    if (!settings.sfx) return; const c = audio(); if (!c || active > 48) return; buffers(); const vol = v * settings.sfxVol * 2; if (vol < 0.0003) return;
+    const t = c.currentTime + when + 0.002, s = c.createBufferSource(), fl = c.createBiquadFilter(), g = c.createGain();
     fl.type = type; fl.frequency.setValueAtTime(f, t); if (f2) fl.frequency.exponentialRampToValueAtTime(f2, t + d); fl.Q.value = type === 'bandpass' ? 2 : 0.7;
-    g.gain.setValueAtTime(v * settings.sfxVol * 2, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d); s.buffer = noiseBuf; s.connect(fl); fl.connect(g); g.connect(sfxBus); s.start(t, Math.random() * 3); s.stop(t + d + 0.03);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    s.buffer = noiseBuf; s.connect(fl); fl.connect(g); g.connect(sfxBus); active++; s.onended = () => { active--; }; s.start(t, Math.random() * 3); s.stop(t + d + 0.03);
   },
   arp(notes, d = 0.1, type = 'square', v = 0.09, gap = 0.07) { notes.forEach((f, i) => this.tone(f, d, type, v, null, i * gap)); },
-  play(n) { const f = R[n]; if (f) { try { f.call(SFX); } catch (e) {} } },
-  meow(kind) { meow(kind); },
-  get names() { return Object.keys(R); }
+  play(n) {
+    const f = R[n]; if (!f) return; const gap = GAP[n], now = performance.now();
+    if (gap) { if (now - (lastPlay[n] || 0) < gap) return; lastPlay[n] = now; }
+    try { f.call(SFX); } catch (e) {}
+  },
+  meow(kind, voice) { meow(kind, voice); },
+  get names() { return Object.keys(R); },
+  get packs() { return Object.keys(PACKS); },
+  get voices() { return Object.entries(VOICES).map(([k, v]) => [k, v.label]); }
 };
 const R = {
   click() { this.tone(900, 0.05, 'square', 0.1, 450); }, hover() { this.tone(1500, 0.02, 'triangle', 0.04); }, tick() { this.tone(2200, 0.012, 'square', 0.05); },
@@ -72,7 +94,7 @@ const R = {
   clover() { this.arp([784, 988, 1175, 1568], 0.25, 'sine', 0.11, 0.09); this.sparkle(); },
   chaos() { for (let i = 0; i < 8; i++) this.tone(rand(150, 1800), 0.06, pick(['square', 'sawtooth', 'triangle']), 0.07, null, i * 0.06); },
   chirp() { this.tone(2400, 0.06, 'sine', 0.1, 3400); this.tone(3000, 0.06, 'sine', 0.1, 3800, 0.09); }, hiss() { this.noise(0.4, 0.12, 6000, 0, 'bandpass', 9000); },
-  boot() { this.tone(100, 0.6, 'sawtooth', 0.08, 900); }, purr() { purr(); }, meow() { meow(); }, error2() { this.tone(220, 0.1, 'square', 0.1); this.tone(180, 0.18, 'square', 0.1, null, 0.12); },
+  boot() { this.tone(100, 0.6, 'sawtooth', 0.08, 900); }, purr() { purr(); }, meow() { meow(); }, nya() { meow('meow', 'nya'); }, mrrp() { meow('mrrp'); }, yowl() { meow('yowl'); }, error2() { this.tone(220, 0.1, 'square', 0.1); this.tone(180, 0.18, 'square', 0.1, null, 0.12); },
   pluck() { this.tone(rand(300, 700), 0.35, 'triangle', 0.12); }, cheer() { for (let i = 0; i < 5; i++) this.noise(0.25, 0.08, 1200 + i * 300, i * 0.05, 'bandpass'); this.win(); }
 };
 function purr() {
@@ -80,36 +102,95 @@ function purr() {
   o.type = 'sawtooth'; o.frequency.value = rand(24, 30); l.frequency.value = rand(20, 26); lg.gain.value = 0.5; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.5 * settings.sfxVol, t + 0.3); g.gain.linearRampToValueAtTime(0.0001, t + 1.8);
   l.connect(lg); lg.connect(g.gain); f.type = 'lowpass'; f.frequency.value = 170; o.connect(f); f.connect(g); g.connect(sfxBus); o.start(t); l.start(t); o.stop(t + 1.9); l.stop(t + 1.9);
 }
-/* ---- meow: formant synthesis (saw source → 3 moving vowel filters), 6 random variants, random pitch each time ---- */
-const MEOWS = {
-  meow:  { d: .66, f0: [[0, 310], [.15, 490], [.38, 580], [.72, 430], [1, 290]], F1: [[0, 340], [.2, 410], [.5, 820], [.85, 450], [1, 380]], F2: [[0, 1100], [.2, 2300], [.5, 1500], [.85, 950], [1, 800]], amp: [[0, 0], [.1, .8], [.5, 1], [.9, .55], [1, 0]], vib: [5.5, .02] },
-  meow2: { d: 1.0, f0: [[0, 380], [.2, 620], [.5, 700], [.8, 460], [1, 270]], F1: [[0, 380], [.25, 450], [.55, 800], [.9, 420], [1, 360]], F2: [[0, 1300], [.25, 2500], [.55, 1600], [.9, 900], [1, 800]], amp: [[0, 0], [.08, .7], [.5, 1], [.92, .5], [1, 0]], vib: [6, .035] },
-  mew:   { d: .34, f0: [[0, 520], [.3, 800], [1, 610]], F1: [[0, 420], [.5, 560], [1, 480]], F2: [[0, 2500], [.5, 2300], [1, 2000]], amp: [[0, 0], [.12, 1], [.7, .7], [1, 0]], vib: [7, .015] },
-  mrow:  { d: .9, f0: [[0, 250], [.3, 400], [.6, 330], [1, 250]], F1: [[0, 500], [.4, 760], [1, 400]], F2: [[0, 1300], [.4, 1700], [1, 900]], amp: [[0, 0], [.1, .8], [.5, 1], [1, 0]], vib: [5, .02], growl: [34, .45, .3] },
-  mrrp:  { d: .28, f0: [[0, 380], [1, 640]], F1: [[0, 450], [1, 520]], F2: [[0, 1700], [1, 1900]], amp: [[0, 0], [.15, 1], [.8, .8], [1, 0]], vib: [5, .01], growl: [30, .6, 0] },
-  yowl:  { d: .75, f0: [[0, 420], [.35, 760], [.7, 640], [1, 420]], F1: [[0, 500], [.5, 900], [1, 520]], F2: [[0, 1500], [.5, 1900], [1, 1200]], amp: [[0, 0], [.1, 1], [.7, .9], [1, 0]], vib: [7.5, .05] }
+/* ======================================================================================================
+   MEOW ENGINE (v4)
+   A small physical-model-ish voice: glottal-style source (band-limited pulse wave, jitter + vibrato)  →  three parallel
+   formant filters that glide along an  "ee → a → oo"  vowel path (that glide IS the "mee-ow")  →  breath noise, nasal "m"
+   onset, optional trill / growl tremolo  →  envelope.  A *voice* (kitten, classic, plush…) is just a set of numbers
+   (pitch, head size, brightness, speed) applied to a *contour* (meow, mew, mrow, mrrp…).  Each play is randomised a little.
+   Voices: kitten · classic · plush · nya · chirp · 8-bit · "my recordings" · random
+   ====================================================================================================== */
+const VOW = [[330, 2500, 3300], [850, 1500, 2800], [420, 880, 2600]];       // F1,F2,F3 for "ee", "a", "oo"
+const vowel = x => { x = clamp(x, 0, 2); const i = Math.min(1, Math.floor(x)), f = x - i, a = VOW[i], b = VOW[i + 1]; return a.map((v, k) => v + (b[k] - v) * f); };
+const KINDS = {   // d = seconds · f0 = [time, Hz] · amp = [time, level] · vow = [time, 0..2 vowel position] · nas = nasal "m" onset amount
+  meow:  { d: .70, f0: [[0, 360], [.12, 470], [.38, 650], [.70, 520], [1, 330]], amp: [[0, 0], [.05, .4], [.18, .95], [.46, 1], [.84, .5], [1, 0]], vow: [[0, 0], [.16, .25], [.42, 1.0], [.72, 1.5], [1, 1.9]], nas: .13 },
+  meow2: { d: 1.0, f0: [[0, 400], [.2, 560], [.5, 760], [.82, 540], [1, 300]], amp: [[0, 0], [.05, .4], [.2, .95], [.55, 1], [.9, .45], [1, 0]], vow: [[0, 0], [.2, .3], [.5, 1.05], [.8, 1.55], [1, 1.95]], nas: .1 },
+  mew:   { d: .38, f0: [[0, 560], [.35, 860], [1, 700]], amp: [[0, 0], [.1, .95], [.62, .9], [1, 0]], vow: [[0, 0], [.4, .55], [1, .95]], nas: .07 },
+  mrow:  { d: .85, f0: [[0, 250], [.3, 400], [.65, 340], [1, 235]], amp: [[0, 0], [.08, .8], [.5, 1], [1, 0]], vow: [[0, .2], [.4, 1.1], [1, 1.9]], nas: .15, grow: [30, .34] },
+  mrrp:  { d: .30, f0: [[0, 420], [.18, 540], [1, 780]], amp: [[0, 0], [.1, 1], [.85, .8], [1, 0]], vow: [[0, .35], [1, .8]], trill: [26, .55], nas: 0 },
+  yowl:  { d: .90, f0: [[0, 420], [.35, 780], [.7, 650], [1, 420]], amp: [[0, 0], [.1, 1], [.7, .9], [1, 0]], vow: [[0, .5], [.5, 1.3], [1, 1.6]], nas: .05, deep: 2 }
 };
+const VOICES = {
+  kitten:  { label: 'Kitten',                 pitch: 1.55, fs: 1.2,  bright: 1.15, vib: 14, noise: .05, dur: .8,  gain: 1,   kinds: ['mew', 'mew', 'meow', 'mrrp', 'mew'] },
+  classic: { label: 'Classic',                pitch: 1,    fs: 1,    bright: 1.35, vib: 16, noise: .08, dur: 1,   gain: 1,   kinds: ['meow', 'meow', 'meow2', 'mew', 'mrow', 'mrrp'] },
+  plush:   { label: 'Plush (soft + low)',     pitch: .82,  fs: .92,  bright: 1.9,  vib: 12, noise: .035, dur: 1.15, gain: 1.1, kinds: ['mrow', 'meow', 'mrrp'], purr: .24 },
+  nya:     { label: 'Nya~ (anime cat)',       pitch: 1.3,  fs: 1.15, bright: 1.7,  vib: 26, noise: .03, dur: .95, gain: 1,   kinds: ['meow', 'meow2', 'mew'], bias: .15 },
+  chirp:   { label: 'Chirp / trill',          pitch: 1.25, fs: 1.1,  bright: 1.25, vib: 10, noise: .04, dur: 1,   gain: 1,   kinds: ['mrrp'] },
+  bit:     { label: '8-bit',                  bit: true,                                                                    kinds: ['meow', 'mew', 'mrrp', 'meow'] },
+  sample:  { label: 'My recordings (if added)' },
+  random:  { label: 'Surprise me' }
+};
+const waves = new WeakMap();
+function wave(c, p) {   // band-limited pulse-ish source: harmonic n has amplitude 1/n^p  (smaller p = brighter / buzzier)
+  let m = waves.get(c); if (!m) waves.set(c, m = {}); const k = p.toFixed(2); if (m[k]) return m[k];
+  const N = 48, re = new Float32Array(N), im = new Float32Array(N); for (let n = 1; n < N; n++) im[n] = 1 / Math.pow(n, p);
+  return (m[k] = c.createPeriodicWave(re, im));
+}
+function pulse(c, duty) { const N = 40, re = new Float32Array(N), im = new Float32Array(N); for (let n = 1; n < N; n++) re[n] = 2 / (n * Math.PI) * Math.sin(n * Math.PI * duty); return c.createPeriodicWave(re, im); }
+function noiseFor(c) { if (c === ctx && noiseBuf) return noiseBuf; if (!c._nz) { const b = c.createBuffer(1, c.sampleRate, c.sampleRate), a = b.getChannelData(0); for (let i = 0; i < a.length; i++) a[i] = Math.random() * 2 - 1; c._nz = b; } return c._nz; }
+const lerpK = (arr, x) => { if (x <= arr[0][0]) return arr[0][1]; for (let i = 1; i < arr.length; i++) if (x <= arr[i][0]) { const [x0, y0] = arr[i - 1], [x1, y1] = arr[i]; return y0 + (y1 - y0) * (x - x0) / (x1 - x0 || 1); } return arr[arr.length - 1][1]; };
+const keyed = (p, arr, t0, D, k = 1) => arr.forEach(([x, v], i) => { const t = t0 + x * D; i ? p.linearRampToValueAtTime(v * k, t) : p.setValueAtTime(v * k, t); });
+const LEVEL = .15;      // overall loudness of a meow relative to other SFX (calibrated offline: peaks ≈ .3–.45 at default volume)
+
+function renderMeow(c, out, kind, V, t0, vol) {
+  const K = KINDS[kind] || KINDS.meow, rr = (a, b) => a + (b - a) * Math.random();
+  const sc = V.pitch * rr(.9, 1.12), D = K.d * V.dur * rr(.92, 1.1), fs = V.fs * rr(.97, 1.03), bias = (V.bias || 0) + rr(-.06, .06);
+  /* source */
+  const src = c.createOscillator(); src.setPeriodicWave(wave(c, V.bright)); src.frequency.setValueAtTime(K.f0[0][1] * sc, t0); keyed(src.frequency, K.f0, t0, D, sc);
+  const jit = new Float32Array(48); let w = 0; for (let i = 0; i < jit.length; i++) { w = w * .6 + rr(-1, 1) * 9; jit[i] = w; }      // ±~10 cents of slow pitch wobble = "alive"
+  src.detune.setValueCurveAtTime(jit, t0, D);
+  const lfo = c.createOscillator(), lg = c.createGain(); lfo.frequency.value = rr(5, 6.8); lg.gain.setValueAtTime(0, t0); lg.gain.linearRampToValueAtTime(V.vib * (K.deep || 1), t0 + D * .8); lfo.connect(lg); lg.connect(src.detune);
+  /* nasal "m" at the start: low-pass opens over the first ~15% */
+  const nas = c.createBiquadFilter(); nas.type = 'lowpass'; nas.Q.value = .6; nas.frequency.setValueAtTime(K.nas ? 650 : 9000, t0); nas.frequency.linearRampToValueAtTime(9000, t0 + D * (.06 + K.nas)); src.connect(nas);
+  /* three parallel formants gliding along the vowel path */
+  const mix = c.createGain(), N = 20;
+  [[5, 1.0], [7, .65], [9, .28]].forEach(([Q, wt], i) => {
+    const f = c.createBiquadFilter(), g = c.createGain(); f.type = 'bandpass'; f.Q.value = Q; g.gain.value = wt * 2.6;
+    for (let k = 0; k <= N; k++) { const x = k / N, fr = vowel(lerpK(K.vow, x) + bias)[i] * fs * (i ? 1 : 1), t = t0 + x * D; k ? f.frequency.linearRampToValueAtTime(fr, t) : f.frequency.setValueAtTime(fr, t); }
+    nas.connect(f); f.connect(g); g.connect(mix);
+  });
+  /* breath */
+  const br = c.createBufferSource(), bf = c.createBiquadFilter(), bg = c.createGain(); br.buffer = noiseFor(c); br.loop = true; bf.type = 'bandpass'; bf.frequency.value = 3000; bf.Q.value = .8; bg.gain.value = V.noise * 2.2; br.connect(bf); bf.connect(bg); bg.connect(mix);
+  /* trill / growl tremolo */
+  const am = c.createGain(), extra = [], trem = K.trill || K.grow; am.gain.value = 1;
+  if (trem) { const tl = c.createOscillator(), tg = c.createGain(); tl.type = K.trill ? 'sine' : 'triangle'; tl.frequency.value = trem[0] * rr(.94, 1.06); am.gain.value = 1 - trem[1] / 2; tg.gain.value = trem[1] / 2; tl.connect(tg); tg.connect(am.gain); extra.push(tl); }
+  if (V.purr) { const pl = c.createOscillator(), pg = c.createGain(); pl.type = 'triangle'; pl.frequency.value = rr(24, 28); pg.gain.value = V.purr / 2; am.gain.value = Math.min(am.gain.value, 1 - V.purr / 2); pl.connect(pg); pg.connect(am.gain); extra.push(pl); }
+  /* envelope + out */
+  const env = c.createGain(); env.gain.setValueAtTime(0, t0); keyed(env.gain, K.amp, t0, D, LEVEL * V.gain * vol);
+  mix.connect(am); am.connect(env); const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 120; env.connect(hp);
+  const cm = c.createDynamicsCompressor(); cm.threshold.value = -22; cm.knee.value = 10; cm.ratio.value = 6; cm.attack.value = .004; cm.release.value = .09; const mk = c.createGain(); mk.gain.value = .75; hp.connect(cm); cm.connect(mk); mk.connect(out);   // evens out loudness between contours
+  const e = t0 + D + .06; [src, lfo, br, ...extra].forEach(n => { n.start(t0); n.stop(e); }); return e;
+}
+function renderBit(c, out, kind, V, t0, vol) {   // chiptune cat: pulse wave on a stepped (quantised) pitch contour
+  const K = KINDS[kind] || KINDS.meow, D = K.d * .8 * (1 + (Math.random() - .5) * .15), sc = rand(.95, 1.1) * 1.1;
+  const o = c.createOscillator(), o2 = c.createOscillator(), g = c.createGain(), lp = c.createBiquadFilter(), g2 = c.createGain(); o.setPeriodicWave(pulse(c, .25)); o2.type = 'square'; g2.gain.value = .35;
+  for (let t = 0; t <= D; t += .028) { const f = lerpK(K.f0, t / D) * sc, q = 440 * Math.pow(2, Math.round(12 * Math.log2(f / 440)) / 12); o.frequency.setValueAtTime(q, t0 + t); o2.frequency.setValueAtTime(q / 2, t0 + t); }
+  lp.type = 'lowpass'; lp.frequency.value = 5200; g.gain.setValueAtTime(0, t0); keyed(g.gain, K.amp.map(([x, v]) => [x, Math.min(1, v * .9)]), t0, D, .24 * vol);
+  o.connect(g); o2.connect(g2); g2.connect(g); g.connect(lp); lp.connect(out); [o, o2].forEach(n => { n.start(t0); n.stop(t0 + D + .05); }); return t0 + D + .05;
+}
 let samples = null, sampleTry = false;
 async function loadSamples() {
   if (sampleTry) return; sampleTry = true; samples = [];
   for (const p of (S.meowSamples || [])) { try { const r = await fetch(p); if (!r.ok) continue; samples.push(await ctx.decodeAudioData(await r.arrayBuffer())); } catch (e) {} }
 }
-function meow(kind) {
+function meow(kind, voice) {
   if (!settings.sfx) return; const c = audio(); if (!c) return; buffers();
-  if (!sampleTry) loadSamples();
-  if (samples && samples.length && Math.random() < 0.8) { const s = c.createBufferSource(), g = c.createGain(); s.buffer = pick(samples); s.playbackRate.value = rand(0.93, 1.1); g.gain.value = Math.min(1.4, settings.sfxVol * 2); s.connect(g); g.connect(sfxBus); s.start(); return; }
-  const K = kind && MEOWS[kind] ? kind : pick(['meow', 'meow', 'meow', 'meow2', 'mew', 'mrow', 'mrrp', 'mew', 'meow']), M = MEOWS[K], sc = rand(0.86, 1.2), t0 = c.currentTime + 0.01, D = M.d * rand(0.9, 1.15);
-  const keyed = (p, arr, k = 1) => { arr.forEach(([x, v], i) => { const t = t0 + x * D; i ? p.linearRampToValueAtTime(v * k, t) : p.setValueAtTime(v * k, t); }); };
-  const src = c.createOscillator(); src.type = 'sawtooth'; keyed(src.frequency, M.f0, sc);
-  const lfo = c.createOscillator(), lg = c.createGain(); lfo.frequency.value = M.vib[0] * rand(0.9, 1.1); lg.gain.value = 440 * M.vib[1] * sc; lfo.connect(lg); lg.connect(src.frequency);
-  const mix = c.createGain(), am = c.createGain(), env = c.createGain(); am.gain.value = 1;
-  if (M.growl) { const gl = c.createOscillator(), gg = c.createGain(); gl.type = 'square'; gl.frequency.value = M.growl[0]; gg.gain.setValueAtTime(0, t0); gg.gain.setValueAtTime(M.growl[1] / 2, t0 + M.growl[2] * D); am.gain.value = 1 - M.growl[1] / 2; gl.connect(gg); gg.connect(am.gain); gl.start(t0); gl.stop(t0 + D + 0.1); }
-  [[M.F1, 8, 1], [M.F2, 10, 0.55], [[[0, 3100], [1, 2900]], 12, 0.22]].forEach(([arr, Q, w]) => { const f = c.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = Q; keyed(f.frequency, arr, 1 + (sc - 1) * 0.35); const g = c.createGain(); g.gain.value = w * 2.2; src.connect(f); f.connect(g); g.connect(mix); });
-  const br = c.createBufferSource(), bf = c.createBiquadFilter(), bg = c.createGain(); br.buffer = noiseBuf; bf.type = 'bandpass'; bf.frequency.value = 2600; bg.gain.value = 0.18; br.connect(bf); bf.connect(bg); bg.connect(mix);
-  mix.connect(am); am.connect(env); keyed(env.gain, M.amp, 0.5 * settings.sfxVol * 2);
-  const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 140; env.connect(hp); hp.connect(sfxBus);
-  src.start(t0); lfo.start(t0); br.start(t0, Math.random() * 3); const e = t0 + D + 0.08; src.stop(e); lfo.stop(e); br.stop(e);
+  let vn = voice || settings.meowVoice || 'kitten'; if (!VOICES[vn]) vn = 'kitten'; if (vn === 'random') vn = pick(['kitten', 'classic', 'plush', 'nya', 'chirp', 'bit']);
+  if (vn === 'sample') { if (!sampleTry) loadSamples(); if (samples && samples.length) { const s = c.createBufferSource(), g = c.createGain(); s.buffer = pick(samples); s.playbackRate.value = rand(.93, 1.1); g.gain.value = Math.min(1.4, settings.sfxVol * 2); s.connect(g); g.connect(sfxBus); s.start(); return; } vn = 'classic'; }
+  const V = VOICES[vn], K = kind && KINDS[kind] ? kind : pick(V.kinds);
+  (V.bit ? renderBit : renderMeow)(c, sfxBus, K, V, c.currentTime + .01, settings.sfxVol * 2);
 }
+SFX._meowRender = (c, out, kind, voice, vol = 1) => (VOICES[voice].bit ? renderBit : renderMeow)(c, out, kind, VOICES[voice], c.currentTime + .02, vol);   // used by tools/tests to render meows offline
 
 /* ========================================================== TRACK DEFINITIONS */
 const Q = { M7: [0, 4, 7, 11], m7: [0, 3, 7, 10], D7: [0, 4, 7, 10], m9: [0, 3, 7, 10, 14], M9: [0, 4, 7, 11, 14], six: [0, 4, 7, 9], m6: [0, 3, 7, 9], sus: [0, 5, 7, 10], add9: [0, 4, 7, 14], hd: [0, 3, 6, 10], M: [0, 4, 7], m: [0, 3, 7] };
@@ -296,7 +377,7 @@ const Viz = (() => {
       if (!cv.isConnected) { set.delete(cv); return; }
       const g = cv.getContext('2d'), W = cv.width, H = cv.height, an = Lofi.analyser; g.clearRect(0, 0, W, H);
       const n = cv.dataset.bars ? +cv.dataset.bars : 28, data = new Uint8Array(an ? an.frequencyBinCount : n); if (an) an.getByteFrequencyData(data);
-      const cs = getComputedStyle(document.documentElement), col = cs.getPropertyValue('--accent').trim() || '#f7a', col2 = cs.getPropertyValue('--accent2').trim() || '#3af', t = performance.now() / 400;
+      const col = (App.Col && App.Col.accent) || '#f7a', col2 = (App.Col && App.Col.accent2) || '#3af', t = performance.now() / 400;
       const grad = g.createLinearGradient(0, H, 0, 0); grad.addColorStop(0, col); grad.addColorStop(1, col2); g.fillStyle = grad;
       for (let i = 0; i < n; i++) { const v = Lofi.playing ? data[Math.floor(i * 1.6)] / 255 : .06 + .04 * Math.sin(t + i * .5); const bh = Math.max(2, v * H * .98), x = i * (W / n); g.fillRect(x + 1, H - bh, Math.max(1, W / n - 2), bh); }
     });
